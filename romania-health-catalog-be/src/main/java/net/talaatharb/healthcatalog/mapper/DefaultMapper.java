@@ -13,7 +13,7 @@ public interface DefaultMapper<E, D> {
 	 * @param dto the dto to be converted
 	 * @return The entity resulting from converting the given dto
 	 */
-	public abstract E fromDtoToEntity(D dto);
+	E fromDtoToEntity(D dto);
 
 	/**
 	 * Convert an entity to a dto
@@ -21,7 +21,7 @@ public interface DefaultMapper<E, D> {
 	 * @param entity the entity to be converted
 	 * @return the dto resulting from converting the given entity
 	 */
-	public abstract D fromEntityToDto(E entity);
+	D fromEntityToDto(E entity);
 
 	/**
 	 * Convert a list of entities to a list of dtos
@@ -29,7 +29,7 @@ public interface DefaultMapper<E, D> {
 	 * @param entityList the list of entities to convert
 	 * @return the resulting dto list from converting the entity list
 	 */
-	public abstract List<D> fromEntityToDto(List<E> entityList);
+	List<D> fromEntityToDto(List<E> entityList);
 	
 	/**
 	 * Convert a list of Dtos to a list of entities
@@ -37,7 +37,7 @@ public interface DefaultMapper<E, D> {
 	 * @param entityDtos the list of dtos to convert
 	 * @return the resulting entity list from converting the entity list
 	 */
-	public abstract List<E> fromDtoToEntity(List<D> entityDtos);
+	List<E> fromDtoToEntity(List<D> entityDtos);
 
 	/**
 	 * Convert a page of entities to a page of dtos
@@ -45,7 +45,7 @@ public interface DefaultMapper<E, D> {
 	 * @param entityPage the page of entities to convert
 	 * @return the resulting dto page from converting the entity page
 	 */
-	public default Page<D> fromEntityToDto(Page<E> entityPage) {
+	default Page<D> fromEntityToDto(Page<E> entityPage) {
 		List<D> dtos = this.fromEntityToDto(entityPage.getContent());
 		return new PageImpl<>(dtos, entityPage.getPageable(), entityPage.getTotalElements());
 	}

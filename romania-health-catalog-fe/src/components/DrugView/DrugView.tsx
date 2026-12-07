@@ -1,6 +1,7 @@
 import { Drug } from "@/models/Drug";
 import { DrugDetails } from "@/models/DrugDetails";
 import InsuranceHistory from "./InsuranceHistory";
+import { pdfPageUrl, ProtocolSource, TherapeuticProtocol } from "@/models/Protocol";
 
 interface DrugViewProps {
   drug?: Drug;
@@ -111,15 +112,44 @@ function DrugExtraDetails({ details }: Readonly<{ details: DrugDetails }>) {
       <div>
         <strong>Therapeutic protocols:</strong>
         {protocols.length === 0 ? <span className="text-muted"> none</span> : (
-          <ul className="mb-0">
+          <ul className="mb-0 mt-2">
             {protocols.map((p, idx) => (
-              <li key={`${String(p.codeProtocolTherap)}-${idx}`}>{String(p.codeProtocolTherap ?? '')} {p.descProtocolTherap ? `- ${String(p.descProtocolTherap)}` : ''}</li>
+              <li className="mb-3" key={`${p.codeProtocolTherap}-${idx}`}><ProtocolDetails protocol={p} /></li>
             ))}
           </ul>
         )}
+        {protocols.length > 0 && <p className="text-muted mt-2 mb-0">Confirm diagnosis, clinical criteria and source date in the official PDFs. A mapping does not guarantee reimbursement eligibility.</p>}
       </div>
     </div>
   );
+}
+
+function ProtocolDetails({ protocol }: Readonly<{ protocol: TherapeuticProtocol }>) {
+  const sources = new Map<string, ProtocolSource>();
+  for (const source of protocol.detailSources ?? []) {
+    const existing = sources.get(source.url);
+    if (!existing || source.page < existing.page) sources.set(source.url, source);
+  }
+  for (const url of sources.keys()) {
+    const evidence = protocol.mappings?.flatMap(m => m.evidence).map(e => e.source).filter(s => s.url === url);
+    if (evidence?.length) sources.set(url, evidence.reduce((first, next) => next.page < first.page ? next : first));
+  }
+  return <>
+    <div><strong>{protocol.codeProtocolTherap}</strong>{protocol.descProtocolTherap ? ` - ${protocol.descProtocolTherap}` : ''}</div>
+    {protocol.mappings?.map(m => <div className="text-muted" key={`${m.activeSubstance}-${m.atc}`}>
+      {m.activeSubstance} · {m.atc}{!m.currentlyReimbursed ? ' · No current reimbursement package in the resolution catalog' : ''}
+    </div>)}
+    {Array.from(sources.values()).map(source => <div key={source.url}>
+      {pdfPageUrl(source) ? <a href={pdfPageUrl(source)} target="_blank" rel="noopener noreferrer">
+        {source.url.split('/').pop()} — page {source.page}
+      </a> : <span className="text-danger">Protocol PDF link unavailable</span>}
+    </div>)}
+    {protocol.indexSource && <div>
+      {pdfPageUrl(protocol.indexSource) ? <a href={pdfPageUrl(protocol.indexSource)} target="_blank" rel="noopener noreferrer">Protocol index — page {protocol.indexSource.page}</a>
+        : <span className="text-danger">Protocol index link unavailable</span>}
+    </div>}
+    {protocol.indexSource && sources.size === 0 && <div className="text-muted">Detailed chapter not located; check the official protocol PDFs.</div>}
+  </>;
 }
 
 export default DrugView;

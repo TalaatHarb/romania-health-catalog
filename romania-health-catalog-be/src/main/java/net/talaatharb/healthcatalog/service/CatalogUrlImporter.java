@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.net.HttpURLConnection;
 import java.net.URI;
 import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -26,10 +27,31 @@ public class CatalogUrlImporter {
 	}
 
 	public Catalog download(String url) {
+		validateUrl(url);
+		try {
+			var temporaryFile = Files.createTempFile("catalog-download-", ".tmp");
+			try {
+				downloadFile(url, temporaryFile, MAX_DOWNLOAD_BYTES, Duration.ofMinutes(2));
+				try (var input = Files.newInputStream(temporaryFile)) {
+					return FileUtils.readCatalog(input);
+				}
+			} finally {
+				Files.deleteIfExists(temporaryFile);
+			}
+		} catch (IOException ex) {
+			throw new DownloadException("Unable to download or read the catalog", ex);
+		}
+	}
+
+	public void validateUrl(String url) {
+		validate(URI.create(url));
+	}
+
+	public void downloadFile(String url, Path target, long maximumBytes, Duration timeout) {
 		URI uri = URI.create(url);
-		long deadline = System.nanoTime() + Duration.ofMinutes(2).toNanos();
+		long deadline = System.nanoTime() + timeout.toNanos();
 		for (int redirects = 0; redirects <= 5; redirects++) {
-			if (System.nanoTime() > deadline) throw new DownloadException("Catalog download timed out");
+			if (System.nanoTime() > deadline) throw new DownloadException("Source download timed out");
 			validate(uri);
 			try {
 				HttpURLConnection connection = openConnection(uri);
@@ -44,34 +66,27 @@ public class CatalogUrlImporter {
 						uri = uri.resolve(location);
 						continue;
 					}
-					if (status != 200) throw new DownloadException("Catalog download returned HTTP " + status);
-					if (connection.getContentLengthLong() > MAX_DOWNLOAD_BYTES) {
-						throw new IllegalArgumentException("Catalog download exceeds 50 MiB");
+					if (status != 200) throw new DownloadException("Source download returned HTTP " + status);
+					if (connection.getContentLengthLong() > maximumBytes) {
+						throw new IllegalArgumentException("Source download exceeds " + maximumBytes / (1024 * 1024) + " MiB");
 					}
-					var temporaryFile = Files.createTempFile("catalog-download-", ".tmp");
-					try {
-						try (var input = connection.getInputStream(); var output = Files.newOutputStream(temporaryFile)) {
-							byte[] buffer = new byte[8192];
-							long total = 0;
-							int count;
-							while ((count = input.read(buffer)) != -1) {
-								total += count;
-								if (total > MAX_DOWNLOAD_BYTES) throw new IllegalArgumentException("Catalog download exceeds 50 MiB");
-								if (System.nanoTime() > deadline) throw new DownloadException("Catalog download timed out");
-								output.write(buffer, 0, count);
-							}
+					try (var input = connection.getInputStream(); var output = Files.newOutputStream(target)) {
+						byte[] buffer = new byte[8192];
+						long total = 0;
+						int count;
+						while ((count = input.read(buffer)) != -1) {
+							total += count;
+							if (total > maximumBytes) throw new IllegalArgumentException("Source download exceeds " + maximumBytes / (1024 * 1024) + " MiB");
+							if (System.nanoTime() > deadline) throw new DownloadException("Source download timed out");
+							output.write(buffer, 0, count);
 						}
-						try (var input = Files.newInputStream(temporaryFile)) {
-							return FileUtils.readCatalog(input);
-						}
-					} finally {
-						Files.deleteIfExists(temporaryFile);
 					}
+					return;
 				} finally {
 					connection.disconnect();
 				}
 			} catch (IOException ex) {
-				throw new DownloadException("Unable to download or read the catalog", ex);
+				throw new DownloadException("Unable to download the source file", ex);
 			}
 		}
 		throw new IllegalArgumentException("Too many catalog download redirects");

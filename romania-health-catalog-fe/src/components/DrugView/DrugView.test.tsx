@@ -1,8 +1,32 @@
 import { render, screen } from "@testing-library/react";
 import DrugView from "./DrugView";
 import { Drug } from "@/models/Drug";
+import { DrugDetails } from "@/models/DrugDetails";
 
 describe('DrugView', () => {
+    test('links a global protocol to the matched substance evidence page rather than every chapter page', () => {
+        const drug: Drug = {
+            id: 'ms', code: 'TYSABRI', name: 'Tysabri', isNarcotic: 0, qtyPerPackage: 1,
+            pricePerPackage: 1, validFrom: new Date('2026-01-01'), concentration: '300 mg',
+            pharmaceuticalForm: '', company: '', country: '', atc: 'L04AA23',
+        };
+        const details: DrugDetails = {
+            drugId: 'ms', restrictions: { narcotic: false, special: false, needsApproval: false }, pricing: {}, insurance: [],
+            protocols: [{
+                codeProtocolTherap: 'L002G', descProtocolTherap: 'Multiple sclerosis',
+                indexSource: { url: 'https://cnas.ro/index.pdf', page: 40 },
+                detailSources: [{ url: 'https://cnas.ro/D-L.pdf', page: 991 }, { url: 'https://cnas.ro/D-L.pdf', page: 1001 }],
+                mappings: [{
+                    activeSubstance: 'NATALIZUMABUM', atc: 'L04AA23', currentlyReimbursed: true,
+                    evidence: [{ kind: 'TREATMENT_HEADING', text: 'Natalizumab', source: { url: 'https://cnas.ro/D-L.pdf', page: 1001 } }],
+                }],
+            }],
+        };
+        render(<DrugView drug={drug} details={details} />);
+        expect(screen.getByRole('link', { name: 'D-L.pdf — page 1001' }).getAttribute('href')).toBe('https://cnas.ro/D-L.pdf#page=1001');
+        expect(screen.getByRole('link', { name: 'Protocol index — page 40' }).getAttribute('href')).toBe('https://cnas.ro/index.pdf#page=40');
+        expect(screen.queryByRole('link', { name: /page 991/ })).toBeNull();
+    });
     test('renders without a drug', () => {
         render(<DrugView />);
         expect(screen.getByText('Drug details')).toBeDefined();

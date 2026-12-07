@@ -95,6 +95,10 @@ selecting one shows all of its properties.
 | POST | `/imports` | Start a background file import (`multipart/form-data`, field `file`); requires the `uploadSecret` header; returns `202` with a job ID |
 | POST | `/imports/from-url` | Start a background URL import (form field `url`); requires the `uploadSecret` header; returns `202` with a job ID |
 | GET | `/imports/{id}` | Read import status and the resulting version or error; requires the `uploadSecret` header |
+| POST | `/protocol-imports` | Start a global PDF protocol replacement (JSON request); requires the `uploadSecret` header; returns `202` with a job ID |
+| GET | `/protocol-imports/{id}` | Read protocol job status, processing phase, counts or failure; requires the `uploadSecret` header |
+| GET | `/protocol-imports/{id}/result` | Download the successful extraction JSON, including review candidates and issues; requires the `uploadSecret` header |
+| GET | `/protocols/sources` | Current global protocol dataset metadata and source PDF URLs, or `installed: false` |
 | GET | `/versions/{versionId}/drugs?searchTerm=&page=&size=&sort=` | Search active drugs by name or code |
 | GET | `/drugs/{drugId}` | Drug details |
 | GET | `/drugs/{drugId}/details` | Additional restrictions, pricing, insurance/copayment lists and therapeutic protocols |
@@ -109,6 +113,126 @@ are restricted/narcotic, while `0` or a missing flag is not. Classification foll
 not a guess based on its brand name. Insurance/copayment entries remove exact duplicates while preserving
 insertion order and entries with different sources, dates, pricing or other details. The JSON `insurance`
 field remains an array.
+
+### Global therapeutic protocol updates
+
+Choose **Set drug protocols** in the UI. Supply the upload secret, an already-imported **pharmacy**
+catalog version, its effective date, the protocol index URL, and all full-protocol PDF URLs from
+[CNAS](https://cnas.ro/protocoale-terapeutice/). Full-PDF links can be pasted as separate lines or a
+paragraph. The application does not persist the secret in local/session storage or send it in a URL.
+PDF source URLs become public attribution links; do not include private access tokens in them.
+
+The request body for `POST /protocol-imports` is:
+
+```json
+{
+  "catalogVersionId": "<UUID from GET /versions>",
+  "catalogDate": "2026-12-01",
+  "indexUrl": "https://cnas.ro/wp-content/uploads/2026/10/lista-protocoalelor-terapeutice-OCT-2026-TOATE.pdf",
+  "detailUrls": [
+    "https://cnas.ro/wp-content/uploads/2026/10/A-C_2026.pdf",
+    "https://cnas.ro/wp-content/uploads/2026/10/D-L_2026.pdf",
+    "https://cnas.ro/wp-content/uploads/2026/10/M-V_2026.pdf"
+  ]
+}
+```
+
+Submission returns promptly with a `RUNNING` job. The worker downloads to a private temporary folder,
+stages DCI/ATC and reimbursement entries from the selected database catalog in bounded pages, and runs
+the Java extractor. The supplied effective date determines reimbursement-package availability, not
+clinical protocol coverage. Include **all** detailed PDF volumes: missing chapters are reported as
+review issues, not filled with old mappings.
+
+Only confirmed mappings are installed. Protocol records, indexed full-substance associations,
+source metadata and successful job status commit **in one transaction**. All old global mappings are
+replaced, including protocols omitted by the new input. Download/parse/save failures preserve the last
+committed dataset. The JSON report also retains uncertain candidates and extraction issues for review.
+It is one JSON object, not legacy JSONL.
+
+Drug-detail responses use the current **global** dataset across catalog versions. Lookup uses the
+canonical full active-substance identity (including whole, order-independent combinations), not an
+ATC-only guess or an ATC-looking protocol identifier. Shared ATCs do not attach unrelated substances;
+an unambiguous, drug-specific reimbursement `hgDci` takes precedence over noisy or generic
+`Drug.activeSubstance` labels such as `COMBINATII`. Conflicting reimbursement DCIs are logged and are
+not combined into speculative mappings.
+Historical ATC changes do not prevent the same substance finding its current protocols. A substance
+may have multiple protocols, and each protocol may cover multiple substances. Version-local XML
+protocols remain a compatibility fallback **only until the first successful global update**.
+
+The drug view links to the detailed PDF's substance-evidence page and the index page. The footer links
+to the [CASMB catalog source](https://www.casmb.ro/casmb_nomenclatoare_siui.php),
+the CNAS protocol page and the installed PDFs. Mappings are heuristic associations, not independently
+validated prescribing advice; verify clinical criteria in the official sources.
+
+The UI polls every two seconds, refreshes the selected drug after a successful update, and lets the
+user download the JSON report. Closing the dialog does not cancel the server job; reopening shows its
+progress. A status-check error offers **Resume monitoring** for the same job rather than another
+replacement. After a page reload, retain the displayed import ID to check the authenticated status API.
+
+Jobs are durable and limited to one concurrent protocol import per backend instance. Interrupted jobs
+are marked failed on restart. Like catalog imports, this requires the single-instance `Recreate`
+deployment. Protocol and catalog imports have separate bounded workers. PDF downloads share the catalog
+host allowlist and redirect checks, allow at most eight detail URLs, and have a 100 MiB limit and
+five-minute download budget per PDF. Staged files are removed after success or failure.
+The JSON submission is authenticated before deserialization and limited to 128 KiB; oversized requests
+return `413`. Only `application/json` submissions are accepted.
+
+### Protocol PDF processing (Java service)
+
+`ProtocolExtractionService` processes already-staged local files: a four-column protocol index PDF,
+one or more full-protocol PDFs, and a pharmacy catalog XML/ZIP used to resolve DCI names to ATCs.
+`ProtocolExtractionRequest` supplies each PDF's original HTTPS URL for attribution and the catalog's
+effective date for reimbursement validity. This processing service itself does not download or persist;
+`ProtocolImportService` and `ProtocolDataService` provide the asynchronous staging and replacement flow.
+
+The processor reads the index first, then supplements it with full chapter titles, affirmative treatment
+statements, drug subheadings and ruled drug-column tables, including adjacent-page continuations.
+Chapter boundaries replace the experimental 35-page limit. A unique DCI-only chapter title can locate
+a chapter missing its protocol-code heading; that inference is reported as an issue.
+
+Substance identity takes precedence over ATC-looking protocol identifiers, which may contain obsolete
+ATCs or identify a different medicine. Current reimbursement DCI associations are preferred to historical
+`Drug` associations. Fixed combinations are matched as whole combinations, independently of component
+order; separate-drug treatment regimens retain their individual mappings. Hierarchical program matching
+handles `P4` / `4.A`. Near-exact, unique DCI spelling corrections are explicitly reported.
+
+The returned `ProtocolExtractionDto` is a global, reviewable document:
+- `protocols` retain the index's `code`, `description`, `list` and `mfPrescription`;
+  `atcCode` aggregates **confirmed** ATCs for compatibility with the reference's naming.
+- `mappings` contain each active substance, ATC and evidence with the original PDF URL/page/text.
+  `currentlyReimbursed` describes valid packages in the index's reimbursement context; it does not
+  decide clinical protocol coverage.
+- `candidates` hold ambiguous, historical-only or adjunctive matches rather than silently importing them.
+  `issues` identify unresolved protocols, missing chapters and spelling/boundary inferences.
+
+Call `process(request)`, then `writeJson(result, outputPath)` to export one UTF-8 JSON document. The
+output is an object containing a `protocols` array and review metadata, **not** the legacy JSONL format.
+Export stages a complete document and refuses to replace an existing file. No benchmark data is required
+by the processor, and the user reference is never read or modified during extraction.
+
+XML is streamed with a 2 GiB decompressed limit, without external entities/DTDs; ZIP inputs must have
+exactly one XML entry. PDFs use disk-backed PDFBox stream caches and are bounded to 100 MiB / 10,000
+pages per file. This initial implementation requires selectable text, ruled index tables and unrotated
+pages; unsupported inputs fail explicitly. These are heuristics, not independently validated clinical
+decisions: review the linked official PDFs before using the mappings.
+
+Focused tests: `mvn "-Dtest=ProtocolExtractionServiceTest" test` in the backend module. An opt-in
+October-2026 real-source regression also produces JSON without bundling large PDFs in the repository:
+
+```powershell
+mvn "-Dtest=ProtocolExtractionRealPdfIT" `
+  "-Dprotocol.index=D:\data\index.pdf" `
+  "-Dprotocol.detail-a=D:\data\A-C_2026.pdf" `
+  "-Dprotocol.detail-d=D:\data\D-L_2026.pdf" `
+  "-Dprotocol.detail-m=D:\data\M-V_2026.pdf" `
+  "-Dprotocol.catalog=D:\data\catalog.zip" `
+  "-Dprotocol.catalog-date=2026-12-01" `
+  "-Dprotocol.output=D:\data\protocols.json" test
+```
+
+Optional `protocol.reference` points to a legacy JSONL file for comparison only.
+Optional `protocol.atc-history` points to the research audit JSON's `atcAlterations` list to report a
+separate WHO-normalized comparison. Neither changes extracted mappings or the reference.
 
 ### Upload secret
 Uploads are only accepted with the upload secret, sent as the `uploadSecret` header or the `uploadSecret` query
@@ -144,7 +268,7 @@ Expand a group to inspect its distinct validity periods and conditions/pricing, 
 records are preserved rather than presented as repeated, apparently current coverage.
 
 `CATALOG_IMPORT_ALLOWED_HOSTS` is a comma-separated list of exact download hostnames, defaulting to
-`www.casmb.ro,www.cnas.ro`. Only HTTPS on port 443 is accepted, without embedded credentials or fragments.
+`www.casmb.ro,casmb.ro,www.cnas.ro,cnas.ro`. Only HTTPS on port 443 is accepted, without embedded credentials or fragments.
 Every redirect is checked against the same allowlist (at most five redirects). Downloads are limited to
 50 MiB, with a 10-second connect timeout, 30-second read timeout, and a two-minute download budget checked
 between reads/redirects. Uncompressed XML is limited to 2 GiB. Temporary download files are deleted after

@@ -1,3 +1,5 @@
+import { TherapeuticProtocol } from "./Protocol";
+
 export interface DrugDetails {
     drugId: string;
     atc?: { code: string; description?: string };
@@ -20,5 +22,5 @@ export interface DrugDetails {
         source: string;
         details: Record<string, unknown>;
     }[];
-    protocols: Record<string, unknown>[];
+    protocols: TherapeuticProtocol[];
 }

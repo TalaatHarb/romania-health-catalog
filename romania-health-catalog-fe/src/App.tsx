@@ -9,6 +9,8 @@ import HealthCatalogService from '@/services/HealthCatalogService';
 import './App.css';
 import { environment } from '@/environment/environment';
 import ImportButton from '@/components/ImportButton/ImportButton';
+import ProtocolImportButton from '@/components/ProtocolImportButton/ProtocolImportButton';
+import DataSources from '@/components/DataSources/DataSources';
 import { Page, emptyPage } from '@/models/Page';
 import { Drug } from '@/models/Drug';
 import { DrugDetails } from '@/models/DrugDetails';
@@ -41,6 +43,7 @@ function App() {
   const [lastSearch, setLastSearch] = useState<SearchParams | undefined>(undefined);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | undefined>();
+  const [protocolRevision, setProtocolRevision] = useState(0);
 
   const isDrugSearch = selectedType === DRUG_TYPE;
   const selectedTypeLabel = itemTypes.find(t => t.type === selectedType)?.label ?? 'items';
@@ -111,7 +114,7 @@ function App() {
       .catch(() => { if (!cancelled) setDrugDetailsError(true); })
       .finally(() => { if (!cancelled) setDrugDetailsLoading(false); });
     return () => { cancelled = true; };
-  }, [selectedDrug]);
+  }, [selectedDrug, protocolRevision]);
 
   // Initial loading of the application
   useEffect(fetchVersions, []);
@@ -119,14 +122,16 @@ function App() {
   return (
     <>
       <header className="app-header mb-4">
-        <div className="container d-flex justify-content-between align-items-center py-3">
+        <div className="container d-flex flex-wrap gap-3 justify-content-between align-items-center py-3">
           <div>
             <TopBar />
             <p className="app-subtitle mb-0">Browse drugs, cities, streets, physicians and every other nomenclature of the CNAS catalog</p>
           </div>
-          <div>
+          <div className="d-flex flex-wrap gap-2">
             <ImportButton buttonText="Import catalog" fileChangeCallback={uploadFile} urlUploadCallback={uploadUrl} />
+            <ProtocolImportButton versions={versions} onImported={() => setProtocolRevision(value => value + 1)} />
           </div>
+          <DataSources revision={protocolRevision} />
         </div>
       </header>
 

@@ -124,3 +124,47 @@ header .btn-success {
 .import-dropzone:hover {
 	border-color: #1565c0;
 }
+dialog.protocol-dialog {
+  width: min(42rem, calc(100% - 2rem));
+  max-height: 90dvh;
+  border: 0;
+  border-radius: 0.5rem;
+  padding: 0;
+}
+
+dialog.protocol-dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+
+dialog.protocol-dialog .modal-header,
+dialog.protocol-dialog .modal-body,
+dialog.protocol-dialog .modal-footer {
+  padding: 1rem;
+}
+
+dialog.protocol-dialog .modal-header {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  background: var(--bs-body-bg);
+  border-bottom: 1px solid var(--bs-border-color);
+}
+
+dialog.protocol-dialog .modal-header .btn-close {
+  margin: 0 0 0 auto;
+  min-width: 48px;
+  min-height: 48px;
+  box-sizing: border-box;
+}
+
+dialog.protocol-dialog .modal-footer {
+  gap: 0.5rem;
+  border-top: 1px solid var(--bs-border-color);
+}
+
+.protocol-import-trigger,
+dialog.protocol-dialog .form-control,
+dialog.protocol-dialog .form-select,
+dialog.protocol-dialog .btn {
+  min-height: 48px;
+}

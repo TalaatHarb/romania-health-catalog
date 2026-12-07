@@ -14,6 +14,7 @@ import net.talaatharb.healthcatalog.dto.DrugDetailsDto;
 import net.talaatharb.healthcatalog.model.CatalogItemEntity;
 import net.talaatharb.healthcatalog.model.CatalogItemType;
 import net.talaatharb.healthcatalog.model.DrugEntity;
+import net.talaatharb.healthcatalog.service.protocol.ProtocolDataService;
 
 @RequiredArgsConstructor
 @Service
@@ -23,6 +24,7 @@ public class DrugDetailsServiceImpl implements DrugDetailsService {
 	private static final String NEED_APPROVAL = "needApproval";
 
 	private final CatalogItemService catalogItemService;
+	private final ProtocolDataService protocolDataService;
 
 	@Override
 	public DrugDetailsDto getDetails(DrugEntity drug) {
@@ -48,8 +50,8 @@ public class DrugDetailsServiceImpl implements DrugDetailsService {
 		}
 
 		boolean needsApproval = false;
-		for (CatalogItemEntity item : catalogItemService.findByName(versionId, CatalogItemType.COPAYMENT_LIST_DRUG,
-				drug.getCode())) {
+		var drugPackages = catalogItemService.findByName(versionId, CatalogItemType.COPAYMENT_LIST_DRUG, drug.getCode());
+		for (CatalogItemEntity item : drugPackages) {
 			needsApproval |= addInsurance(details, versionId, item, "DRUG");
 			var itemDetails = item.getDetails();
 			if (pricing.getMaxPrice() == null) {
@@ -65,6 +67,19 @@ public class DrugDetailsServiceImpl implements DrugDetailsService {
 		}
 		restrictions.setNeedsApproval(needsApproval);
 
+		var global = protocolDataService.forDrug(drug.getActiveSubstance(),
+				drugPackages.stream().map(CatalogItemEntity::getDetails).toList());
+		if (global.isPresent()) {
+			details.getProtocols().addAll(global.get());
+		} else {
+			addLegacyProtocols(details, versionId, drug);
+		}
+		log.debug("Drug {} has {} insurance lists and {} protocols", drug.getId(), details.getInsurance().size(),
+				details.getProtocols().size());
+		return details;
+	}
+
+	private void addLegacyProtocols(DrugDetailsDto details, UUID versionId, DrugEntity drug) {
 		for (CatalogItemEntity protocol : catalogItemService.findAllOfType(versionId,
 				CatalogItemType.COPAYMENT_LIST_PROTOCOL_THERAPEUTIC)) {
 			Map<String, Object> protocolDetails = protocol.getDetails();
@@ -75,9 +90,6 @@ public class DrugDetailsServiceImpl implements DrugDetailsService {
 				details.getProtocols().add(protocolDetails);
 			}
 		}
-		log.debug("Drug {} has {} insurance lists and {} protocols", drug.getId(), details.getInsurance().size(),
-				details.getProtocols().size());
-		return details;
 	}
 
 	private boolean addInsurance(DrugDetailsDto details, UUID versionId, CatalogItemEntity item, String source) {

@@ -5,6 +5,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -53,4 +54,6 @@ public interface CatalogItemRepository extends JpaRepository<CatalogItemEntity, 
 	List<CatalogItemEntity> findByVersionIdAndTypeAndCode(UUID versionId, CatalogItemType type, String code);
 
 	List<CatalogItemEntity> findByVersionIdAndType(UUID versionId, CatalogItemType type);
+
+	Slice<CatalogItemEntity> findByVersionIdAndType(UUID versionId, CatalogItemType type, Pageable pageable);
 }

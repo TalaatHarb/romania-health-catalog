@@ -8,6 +8,7 @@ import { Pageable } from "@/models/Pageable";
 import { Page } from "@/models/Page";
 import { ItemType } from "@/models/ItemType";
 import { CatalogItem } from "@/models/CatalogItem";
+import { ProtocolDataset, ProtocolExtraction, ProtocolImport, ProtocolImportRequest } from "@/models/Protocol";
 
 const API_URL = `${environment.apiUrl}/backend`;
 const API_V1 = `${API_URL}/api/v1`;
@@ -135,6 +136,30 @@ async function loadItem(itemId: string): Promise<CatalogItem> {
     return fetchJson<CatalogItem>(`${API_V1}${ITEMS_API}/${itemId}`);
 }
 
+async function startProtocolImport(request: ProtocolImportRequest, secret: string): Promise<ProtocolImport> {
+    return fetchJson<ProtocolImport>(`${API_V1}/protocol-imports`, {
+        method: 'POST',
+        headers: { [UPLOAD_SECRET_HEADER]: secret, 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+    });
+}
+
+async function getProtocolImport(id: string, secret: string, signal?: AbortSignal): Promise<ProtocolImport> {
+    return fetchJson<ProtocolImport>(`${API_V1}/protocol-imports/${encodeURIComponent(id)}`, {
+        headers: { [UPLOAD_SECRET_HEADER]: secret }, signal,
+    });
+}
+
+async function getProtocolImportResult(id: string, secret: string): Promise<ProtocolExtraction> {
+    return fetchJson<ProtocolExtraction>(`${API_V1}/protocol-imports/${encodeURIComponent(id)}/result`, {
+        headers: { [UPLOAD_SECRET_HEADER]: secret },
+    });
+}
+
+async function getProtocolSources(): Promise<ProtocolDataset> {
+    return fetchJson<ProtocolDataset>(`${API_V1}/protocols/sources`);
+}
+
 export default {
     getAvailableVersions,
     uploadFile,
@@ -145,4 +170,8 @@ export default {
     getItemTypes,
     searchForItems,
     loadItem,
+    startProtocolImport,
+    getProtocolImport,
+    getProtocolImportResult,
+    getProtocolSources,
 };

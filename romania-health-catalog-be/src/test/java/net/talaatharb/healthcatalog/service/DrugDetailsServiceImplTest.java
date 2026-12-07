@@ -24,12 +24,15 @@ import net.talaatharb.healthcatalog.model.CatalogItemEntity;
 import net.talaatharb.healthcatalog.model.CatalogItemType;
 import net.talaatharb.healthcatalog.model.DrugEntity;
 import net.talaatharb.healthcatalog.model.HealthCatalogVersionEntity;
+import net.talaatharb.healthcatalog.service.protocol.ProtocolDataService;
 
 @ExtendWith(MockitoExtension.class)
 class DrugDetailsServiceImplTest {
 
 	@Mock
 	private CatalogItemService catalogItemService;
+	@Mock
+	private ProtocolDataService protocolDataService;
 
 	private DrugDetailsServiceImpl service;
 	private DrugEntity drug;
@@ -37,7 +40,7 @@ class DrugDetailsServiceImplTest {
 
 	@BeforeEach
 	void setUp() {
-		service = new DrugDetailsServiceImpl(catalogItemService);
+		service = new DrugDetailsServiceImpl(catalogItemService, protocolDataService);
 		var version = new HealthCatalogVersionEntity();
 		versionId = UUID.randomUUID();
 		version.setId(versionId);

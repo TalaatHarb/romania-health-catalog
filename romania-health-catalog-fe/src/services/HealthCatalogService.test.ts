@@ -18,6 +18,7 @@ describe('URL imports', () => {
             ok: true,
             json: async () => ({ id: 'job-id', status: 'SUCCEEDED', version: { id: 'version-id', issueDate: '2024-03-01' } }),
         });
+
         const url = 'https://www.casmb.ro/catalog.zip?download=1&version=2';
         const version = await HealthCatalogService.uploadUrl(url, 'my-secret');
         const [endpoint, request] = fetchMock.mock.calls[0];
@@ -29,6 +30,24 @@ describe('URL imports', () => {
         });
         expect(request.body.get('url')).toBe(url);
         expect(version).toEqual({ id: 'version-id', version: new Date('2024-03-01') });
+    });
+
+    test('sends protocol updates as JSON with a header-only secret and authenticates status checks', async () => {
+        const request = {
+            catalogVersionId: 'v1', catalogDate: '2026-12-01', indexUrl: 'https://cnas.ro/index.pdf',
+            detailUrls: ['https://cnas.ro/D-L.pdf'],
+        };
+        const job = { id: 'job-id', status: 'RUNNING', phase: 'DOWNLOADING' };
+        fetchMock.mockResolvedValue({ ok: true, json: async () => job });
+        await HealthCatalogService.startProtocolImport(request, 'private-secret');
+        expect(fetchMock.mock.calls[0][0]).toMatch(/\/protocol-imports$/);
+        expect(fetchMock.mock.calls[0][1]).toEqual({
+            method: 'POST', headers: { uploadSecret: 'private-secret', 'Content-Type': 'application/json' },
+            body: JSON.stringify(request),
+        });
+        await HealthCatalogService.getProtocolImport('job-id', 'private-secret');
+        expect(fetchMock.mock.calls[1][0]).toMatch(/\/protocol-imports\/job-id$/);
+        expect(fetchMock.mock.calls[1][1].headers).toEqual({ uploadSecret: 'private-secret' });
     });
 
     test('surfaces the backend problem detail', async () => {

@@ -5,6 +5,9 @@ import { Page } from "@/models/Page";
 import { CatalogItem } from "@/models/CatalogItem";
 
 afterEach(() => jest.restoreAllMocks());
+beforeEach(() => jest.spyOn(HealthCatalogService, 'getProtocolSources').mockResolvedValue({
+    installed: false, detailUrls: [], protocolCount: 0, mappingCount: 0, issueCount: 0,
+}));
 
 test('App renders', async () => {
     const mock = jest.spyOn(HealthCatalogService, 'getAvailableVersions');

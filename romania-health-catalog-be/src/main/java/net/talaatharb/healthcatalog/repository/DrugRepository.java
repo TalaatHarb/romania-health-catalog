@@ -4,6 +4,7 @@ import java.util.UUID;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -11,6 +12,8 @@ import org.springframework.data.repository.query.Param;
 import net.talaatharb.healthcatalog.model.DrugEntity;
 
 public interface DrugRepository extends JpaRepository<DrugEntity, UUID>{
+
+	Slice<DrugEntity> findByVersionId(UUID versionId, Pageable pageable);
 
 	/**
 	 * The count uses count(*) since count(d) counts the id, which isn't in the search index and would load every
