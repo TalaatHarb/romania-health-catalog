@@ -13,6 +13,8 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 
+import net.talaatharb.healthcatalog.config.SchemaMaintenance;
+
 /**
  * Guards the search performance: with hundreds of thousands of drugs/items per version the contains-searches need
  * compact search indexes to avoid scanning (and sorting) the full rows of the version
@@ -30,6 +32,34 @@ class SearchIndexIT {
 
 	@Autowired
 	private JdbcTemplate jdbcTemplate;
+
+	@Autowired
+	private SchemaMaintenance schemaMaintenance;
+
+	@Test
+	void testSupersededProtocolPageIndexIsDroppedOnUpgrade() {
+		jdbcTemplate.execute("CREATE INDEX IF NOT EXISTS idx_catalog_item_protocol_page ON catalog_item_entity(version_id,type,id)");
+		schemaMaintenance.run(null);
+		assertTrue(jdbcTemplate.queryForList(INDEX_COLUMNS, String.class, "CATALOG_ITEM_ENTITY",
+				"IDX_CATALOG_ITEM_PROTOCOL_PAGE").isEmpty());
+	}
+
+	@Test
+	void testProtocolCursorPagesAreReadInIndexOrder() {
+		for (String cursor : List.of("", " AND i.id > ?")) {
+			var parameters = new java.util.ArrayList<Object>();
+			parameters.add(UUID.randomUUID());
+			if (!cursor.isEmpty()) parameters.add(UUID.randomUUID());
+			String plan = jdbcTemplate.queryForObject("""
+					EXPLAIN SELECT i.id, i.details FROM catalog_item_entity i
+					WHERE i.version_id = ? AND i.type = 'COPAYMENT_LIST_DRUG'
+					""" + cursor + """
+					 ORDER BY i.type, i.version_id, i.id FETCH FIRST 501 ROWS ONLY
+					""", String.class, parameters.toArray());
+			assertTrue(plan.contains("IDX_CATALOG_ITEM_PROTOCOL_CURSOR") && plan.contains("index sorted"),
+					"Protocol cursor page isn't read in index order: " + plan);
+		}
+	}
 
 	@Test
 	void testDrugSearchIndexIsCreatedWithSearchColumns() {

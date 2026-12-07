@@ -25,5 +25,7 @@ public class SchemaMaintenance implements ApplicationRunner {
 	public void run(ApplicationArguments args) {
 		jdbcTemplate.execute("DROP INDEX IF EXISTS " + CatalogItemEntity.LEGACY_VERSION_TYPE_INDEX);
 		log.debug("Ensured superseded index {} is removed", CatalogItemEntity.LEGACY_VERSION_TYPE_INDEX);
+		jdbcTemplate.execute("DROP INDEX IF EXISTS " + CatalogItemEntity.LEGACY_PROTOCOL_PAGE_INDEX);
+		log.debug("Ensured superseded index {} is removed", CatalogItemEntity.LEGACY_PROTOCOL_PAGE_INDEX);
 	}
 }

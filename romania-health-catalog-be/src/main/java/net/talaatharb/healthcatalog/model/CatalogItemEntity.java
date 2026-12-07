@@ -28,13 +28,15 @@ import lombok.Setter;
 @Entity
 @Table(name = "catalog_item_entity", indexes = {
 		@Index(name = CatalogItemEntity.SEARCH_INDEX, columnList = "version_id,type,name,code"),
-		@Index(name = "idx_catalog_item_protocol_page", columnList = "version_id,type,id") })
+		@Index(name = CatalogItemEntity.PROTOCOL_CURSOR_INDEX, columnList = "type,version_id,id") })
 @Getter
 @Setter
 @EqualsAndHashCode(callSuper = true)
 public class CatalogItemEntity extends GeneratedIdBaseEntity {
 
 	public static final String SEARCH_INDEX = "idx_catalog_item_search";
+	public static final String PROTOCOL_CURSOR_INDEX = "idx_catalog_item_protocol_cursor";
+	public static final String LEGACY_PROTOCOL_PAGE_INDEX = "idx_catalog_item_protocol_page";
 
 	/**
 	 * Superseded by {@link #SEARCH_INDEX}; dropped from existing databases at startup

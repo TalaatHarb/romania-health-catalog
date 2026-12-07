@@ -62,12 +62,12 @@ public interface CatalogItemRepository extends JpaRepository<CatalogItemEntity, 
 	List<CatalogItemEntity> findByVersionIdAndType(UUID versionId, CatalogItemType type);
 
 	@Query("select i.id as id, i.details as details from CatalogItemEntity i "
-			+ "where i.version.id = :versionId and i.type = :type order by i.id")
+			+ "where i.version.id = :versionId and i.type = :type order by i.type, i.version.id, i.id")
 	Slice<ProtocolItem> firstProtocolItems(@Param("versionId") UUID versionId,
 			@Param("type") CatalogItemType type, Pageable pageable);
 
 	@Query("select i.id as id, i.details as details from CatalogItemEntity i "
-			+ "where i.version.id = :versionId and i.type = :type and i.id > :after order by i.id")
+			+ "where i.version.id = :versionId and i.type = :type and i.id > :after order by i.type, i.version.id, i.id")
 	Slice<ProtocolItem> nextProtocolItems(@Param("versionId") UUID versionId,
 			@Param("type") CatalogItemType type, @Param("after") UUID after, Pageable pageable);
 }
