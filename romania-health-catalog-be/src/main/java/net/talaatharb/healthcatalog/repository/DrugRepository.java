@@ -13,7 +13,15 @@ import net.talaatharb.healthcatalog.model.DrugEntity;
 
 public interface DrugRepository extends JpaRepository<DrugEntity, UUID>{
 
-	Slice<DrugEntity> findByVersionId(UUID versionId, Pageable pageable);
+	interface ProtocolDrug {
+		String getActiveSubstance();
+		String getAtc();
+	}
+
+	@Query("select distinct d.activeSubstance as activeSubstance, d.atc as atc from DrugEntity d "
+			+ "where d.version.id = :versionId and d.activeSubstance is not null and d.atc is not null "
+			+ "order by d.activeSubstance, d.atc")
+	Slice<ProtocolDrug> findProtocolSubstances(@Param("versionId") UUID versionId, Pageable pageable);
 
 	/**
 	 * The count uses count(*) since count(d) counts the id, which isn't in the search index and would load every

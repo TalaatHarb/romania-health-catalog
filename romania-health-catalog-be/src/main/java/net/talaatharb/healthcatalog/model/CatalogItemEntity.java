@@ -27,7 +27,8 @@ import lombok.Setter;
  */
 @Entity
 @Table(name = "catalog_item_entity", indexes = {
-		@Index(name = CatalogItemEntity.SEARCH_INDEX, columnList = "version_id,type,name,code") })
+		@Index(name = CatalogItemEntity.SEARCH_INDEX, columnList = "version_id,type,name,code"),
+		@Index(name = "idx_catalog_item_protocol_page", columnList = "version_id,type,id") })
 @Getter
 @Setter
 @EqualsAndHashCode(callSuper = true)

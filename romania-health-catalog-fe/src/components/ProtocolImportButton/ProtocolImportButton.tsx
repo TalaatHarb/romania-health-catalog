@@ -110,7 +110,7 @@ function ProtocolImportButton({ versions, onImported }: Readonly<Props>) {
         <button type="button" className="btn btn-outline-light protocol-import-trigger" onClick={() => dialog.current?.showModal()}>
             Set drug protocols{running ? ' (update running)' : ''}
         </button>
-        <dialog ref={dialog} className="protocol-dialog shadow" aria-labelledby="protocol-import-title"
+        <dialog ref={dialog} className="import-dialog shadow" aria-labelledby="protocol-import-title"
             onClose={() => { if (!running) { setSecret(''); setPollSecret(''); } }}>
             <form onSubmit={submit}>
                 <div className="modal-header">

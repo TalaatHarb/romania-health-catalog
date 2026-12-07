@@ -17,6 +17,8 @@ test('App renders', async () => {
 
     const app = render(<App />);
     expect(app).toBeDefined();
+    expect(screen.getByRole('contentinfo').closest('header')).toBeNull();
+    expect(await screen.findByText('No global PDF protocol dataset has been installed yet.')).toBeDefined();
     await waitFor(() => expect(mock).toHaveBeenCalled());
 });
 

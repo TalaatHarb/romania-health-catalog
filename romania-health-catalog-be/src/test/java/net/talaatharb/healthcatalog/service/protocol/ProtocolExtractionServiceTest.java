@@ -36,6 +36,17 @@ class ProtocolExtractionServiceTest {
 	private final ProtocolExtractionService service = new ProtocolExtractionService(new ObjectMapper().findAndRegisterModules());
 
 	@Test
+	void invalidatesCachedTypoMatchesWhenCatalogChanges() {
+		var catalog = new ProtocolCatalog();
+		var date = LocalDate.of(2026, 12, 1);
+		catalog.accept(false, false, "VORICONAZOLUM", "J02AC03", "B", "", "", "", "", date);
+		assertTrue(catalog.matches("VORICONAZOLLUM").getFirst().typo());
+		assertTrue(catalog.matches("VORICONAZOLLUM").getFirst().typo());
+		catalog.accept(false, false, "VORICONAZOLXUM", "J02AC04", "B", "", "", "", "", date);
+		assertTrue(catalog.matches("VORICONAZOLLUM").isEmpty());
+	}
+
+	@Test
 	void resolvesCurrentSubstancesAndKeepsCombinationsAndRegimenComponentsDistinct() throws Exception {
 		Path index = index(List.of(
 				List.of("J012B", "VORICONAZOLUM", "C1-G10", "NU"),

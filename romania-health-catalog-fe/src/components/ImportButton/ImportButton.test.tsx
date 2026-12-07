@@ -1,5 +1,17 @@
-import { render, screen, fireEvent, waitFor } from "@testing-library/react";
+import { render as testingRender, screen, fireEvent, waitFor } from "@testing-library/react";
+import { ReactElement } from "react";
 import ImportButton from "./ImportButton";
+
+beforeEach(() => {
+    HTMLDialogElement.prototype.showModal = function () { this.open = true; };
+    HTMLDialogElement.prototype.close = function () { this.open = false; };
+});
+
+function render(element: ReactElement) {
+    const result = testingRender(element);
+    fireEvent.click(document.getElementById('import-button') as HTMLButtonElement);
+    return result;
+}
 
 describe('ImportButton', () => {
     test('renders with default props', () => {
@@ -237,7 +249,7 @@ describe('ImportButton', () => {
         expect(error).toHaveTextContent('Upload failed: Missing or invalid upload secret');
         expect(screen.getByText(/test.zip/)).toBeDefined();
         expect((document.getElementById('upload-button') as HTMLButtonElement).disabled).toBe(false);
-        expect(secretInput()).toHaveAttribute('aria-invalid', 'true');
+        expect(secretInput()).not.toHaveAttribute('aria-invalid');
     });
 
     test('clears the error when the upload secret changes', async () => {
@@ -281,5 +293,17 @@ describe('ImportButton', () => {
         fireEvent.change(screen.getByLabelText('Catalog URL'), { target: { value: 'http://www.casmb.ro/catalog.zip' } });
         fireEvent.click(document.getElementById('upload-button') as HTMLButtonElement);
         expect(callback).not.toHaveBeenCalled();
+    });
+
+    test('prevents dismissing the dialog with Escape while importing', () => {
+        const callback = jest.fn().mockImplementation(() => new Promise(() => {}));
+        render(<ImportButton fileChangeCallback={callback} />);
+        selectFile();
+        fireEvent.click(document.getElementById('upload-button') as HTMLButtonElement);
+        const dialog = document.getElementById('importFileModal') as HTMLDialogElement;
+        const cancel = new Event('cancel', { cancelable: true });
+        fireEvent(dialog, cancel);
+        expect(cancel.defaultPrevented).toBe(true);
+        expect(dialog.open).toBe(true);
     });
 });

@@ -113,6 +113,7 @@ public class ProtocolImportService {
 		Path directory = null;
 		var staged = new ArrayList<Path>();
 		try {
+			log.info("Protocol import {} started: downloading index and {} detailed PDFs", job.getId(), request.detailUrls().size());
 			directory = Files.createTempDirectory("protocol-import-");
 			Path index = directory.resolve("index.pdf");
 			staged.add(index);
@@ -120,18 +121,20 @@ public class ProtocolImportService {
 			var details = new ArrayList<ProtocolExtractionRequest.Pdf>();
 			for (String url : request.detailUrls()) {
 				phase(job, "DOWNLOADING " + (details.size() + 1) + "/" + request.detailUrls().size());
+				log.info("Protocol import {} downloading detailed PDF {}/{}", job.getId(), details.size() + 1, request.detailUrls().size());
 				Path path = directory.resolve("detail-" + details.size() + ".pdf");
 				staged.add(path);
 				downloader.downloadFile(url, path, MAX_PDF_BYTES, Duration.ofMinutes(5));
 				details.add(new ProtocolExtractionRequest.Pdf(path, URI.create(url)));
 			}
 			phase(job, "EXTRACTING");
-			Path xml = directory.resolve("catalog.xml");
-			staged.add(xml);
-			catalog.write(request.catalogVersionId(), xml);
-			var result = extractor.process(new ProtocolExtractionRequest(
-					new ProtocolExtractionRequest.Pdf(index, URI.create(request.indexUrl())), details, xml, request.catalogDate()));
+			log.info("Protocol import {} loading substance data from catalog {}", job.getId(), request.catalogVersionId());
+			var substances = catalog.read(request.catalogVersionId(), request.catalogDate());
+			log.info("Protocol import {} starting PDF extraction", job.getId());
+			var result = extractor.process(new ProtocolExtractionRequest.Pdf(index, URI.create(request.indexUrl())),
+					details, substances, request.catalogDate());
 			phase(job, "SAVING");
+			log.info("Protocol import {} saving extracted mappings", job.getId());
 			data.replace(result, request, job.getId());
 			log.info("Protocol import {} completed", job.getId());
 		} catch (Exception ex) {

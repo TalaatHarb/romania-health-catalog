@@ -131,7 +131,6 @@ function App() {
             <ImportButton buttonText="Import catalog" fileChangeCallback={uploadFile} urlUploadCallback={uploadUrl} />
             <ProtocolImportButton versions={versions} onImported={() => setProtocolRevision(value => value + 1)} />
           </div>
-          <DataSources revision={protocolRevision} />
         </div>
       </header>
 
@@ -180,6 +179,7 @@ function App() {
           </div>
         </section>
       </div>
+      <DataSources revision={protocolRevision} />
     </>
   )
 }

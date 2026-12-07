@@ -48,13 +48,23 @@ public class ProtocolExtractionService {
 		Objects.requireNonNull(request, "Extraction request is required");
 		Objects.requireNonNull(request.catalogDate(), "Catalog effective date is required");
 		Objects.requireNonNull(request.catalog(), "Substance catalog is required");
-		validate(request.index());
-		if (request.details() == null || request.details().isEmpty()) {
+		log.info("Loading protocol resolution catalog for {}", request.catalogDate());
+		var catalog = ProtocolCatalog.read(request.catalog(), request.catalogDate());
+		return process(request.index(), request.details(), catalog, request.catalogDate());
+	}
+
+	ProtocolExtractionDto process(ProtocolExtractionRequest.Pdf index, List<ProtocolExtractionRequest.Pdf> details,
+			ProtocolCatalog catalog, java.time.LocalDate catalogDate) throws IOException {
+		Objects.requireNonNull(catalogDate, "Catalog effective date is required");
+		Objects.requireNonNull(catalog, "Substance catalog is required");
+		validate(index);
+		if (details == null || details.isEmpty()) {
 			throw new IllegalArgumentException("At least one full protocol PDF is required");
 		}
-		for (var pdf : request.details()) validate(pdf);
-		var catalog = ProtocolCatalog.read(request.catalog(), request.catalogDate());
-		var protocols = readIndex(request.index());
+		for (var pdf : details) validate(pdf);
+		log.info("Reading protocol index PDF");
+		var protocols = readIndex(index);
+		log.info("Read {} protocol index entries; resolving index mappings", protocols.size());
 		var issues = new LinkedHashSet<Issue>();
 		for (var row : protocols.values()) {
 			row.indexHasDci = !catalog.matches(row.description).isEmpty();
@@ -69,10 +79,20 @@ public class ProtocolExtractionService {
 				}
 			}
 		}
-		for (var pdf : request.details()) {
+		int detailNumber = 0;
+		for (var pdf : details) {
+			int current = ++detailNumber;
+			log.info("Scanning detailed protocol PDF {}/{}", current, details.size());
 			var scanner = new ChapterScanner(pdf, protocols, catalog, issues);
-			ProtocolPdfReader.read(pdf, scanner::accept);
+			ProtocolPdfReader.read(pdf, page -> {
+				scanner.accept(page);
+				if (page.number() % 100 == 0) {
+					log.info("Scanned {} pages of detailed protocol PDF {}/{}", page.number(), current, details.size());
+				}
+			});
+			log.info("Finished detailed protocol PDF {}/{}", current, details.size());
 		}
+		log.info("Finalizing protocol mappings and review issues");
 		for (var row : protocols.values()) {
 			if (row.sources.isEmpty()) issues.add(new Issue(row.code, "No explicit chapter heading found in supplied PDFs"));
 			if (row.mappings.isEmpty()) {
@@ -91,7 +111,7 @@ public class ProtocolExtractionService {
 		}
 		log.info("Extracted {} protocols, {} confirmed mappings and {} review issues", result.size(),
 				result.stream().mapToInt(r -> r.mappings().size()).sum(), issues.size());
-		return new ProtocolExtractionDto(request.catalogDate(), result, List.copyOf(issues));
+		return new ProtocolExtractionDto(catalogDate, result, List.copyOf(issues));
 	}
 
 	/**

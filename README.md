@@ -138,9 +138,11 @@ The request body for `POST /protocol-imports` is:
 ```
 
 Submission returns promptly with a `RUNNING` job. The worker downloads to a private temporary folder,
-stages DCI/ATC and reimbursement entries from the selected database catalog in bounded pages, and runs
-the Java extractor. The supplied effective date determines reimbursement-package availability, not
-clinical protocol coverage. Include **all** detailed PDF volumes: missing chapters are reported as
+reads DCI/ATC and reimbursement fields from the selected database catalog in bounded pages, and runs
+the Java extractor without exporting an XML catalog. The indexed catalog-item pagination added for this
+may take time and database space to build on the first startup after upgrading. The supplied effective date
+determines reimbursement-package availability, not clinical protocol coverage. Include **all** detailed PDF
+volumes: missing chapters are reported as
 review issues, not filled with old mappings.
 
 Only confirmed mappings are installed. Protocol records, indexed full-substance associations,

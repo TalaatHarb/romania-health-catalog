@@ -27,9 +27,16 @@ import javax.xml.stream.XMLStreamReader;
 
 final class ProtocolCatalog {
 	private static final long MAX_XML_BYTES = 2L * 1024 * 1024 * 1024;
+	private static final int MAX_KEY_CACHE = 32_768;
+	private static final int MAX_TYPO_CACHE = 4_096;
 	private static final Pattern TOKENS = Pattern.compile("[A-Z0-9]+");
+	private static final Pattern SALT_WORDS = Pattern.compile("\\b(?:SODIUM|NATRICUM)\\b");
+	private static final Pattern SIMPLE_NAME = Pattern.compile("[A-Z]{10,}");
 	private final Map<String, Set<Entry>> byKey = new LinkedHashMap<>();
 	private final Map<String, Set<Entry>> byAtc = new LinkedHashMap<>();
+	private final Map<String, String> bareAliases = new LinkedHashMap<>();
+	private final Map<String, String> keyCache = new LinkedHashMap<>();
+	private final Map<String, Set<Entry>> typoCache = new LinkedHashMap<>();
 
 	record Entry(String name, String atc, String list, String disease, String program,
 			boolean packageEntry, boolean historicalFallback) { }
@@ -84,15 +91,10 @@ final class ProtocolCatalog {
 				if (!Set.of("Drug", "CopaymentListActiveSubst", "CopaymentListDrug").contains(tag)) continue;
 				boolean drug = "Drug".equals(tag);
 				boolean pack = "CopaymentListDrug".equals(tag);
-				String name = attr(reader, pack ? "hgDci" : "activeSubstance");
-				String atc = attr(reader, pack ? "hgAtc" : drug ? "atc" : "aTC");
-				if (name.isEmpty() || !ProtocolNames.ATC.matcher(atc).matches()
-						|| name.equals("COMBINATII")) continue;
-				if (!drug && !validOn(reader, date)) continue;
-				var entry = new Entry(name, atc, attr(reader, "copaymentListType"),
-						attr(reader, pack ? "diseaseCode" : "diseasecategory"),
-						attr(reader, "nhpCode"), pack, drug);
-				catalog.add(entry);
+				catalog.accept(drug, pack, attr(reader, pack ? "hgDci" : "activeSubstance"),
+						attr(reader, pack ? "hgAtc" : drug ? "atc" : "aTC"),
+						attr(reader, "copaymentListType"), attr(reader, pack ? "diseaseCode" : "diseasecategory"),
+						attr(reader, "nhpCode"), attr(reader, "validFrom"), attr(reader, "validTo"), date);
 			}
 		} catch (XMLStreamException ex) {
 			throw new IOException("Unable to parse the protocol substance catalog", ex);
@@ -105,11 +107,26 @@ final class ProtocolCatalog {
 				}
 			}
 		}
-		if (catalog.byKey.isEmpty()) throw new IllegalArgumentException("Catalog contains no usable DCI/ATC mappings");
+		catalog.validate();
 		return catalog;
 	}
 
+	void accept(boolean drug, boolean pack, String name, String atc, String list, String disease,
+			String program, String start, String end, LocalDate date) {
+		name = normalize(name);
+		atc = normalize(atc);
+		if (name.isEmpty() || !ProtocolNames.ATC.matcher(atc).matches() || name.equals("COMBINATII")) return;
+		if (!drug && !validOn(normalize(start), normalize(end), date)) return;
+		add(new Entry(name, atc, normalize(list), normalize(disease), normalize(program), pack, drug));
+	}
+
+	void validate() {
+		if (byKey.isEmpty()) throw new IllegalArgumentException("Catalog contains no usable DCI/ATC mappings");
+	}
+
 	private void add(Entry entry) {
+		typoCache.clear();
+		bareAliases.computeIfAbsent(entry.name(), name -> SALT_WORDS.matcher(name).replaceAll("").trim());
 		String key = ProtocolNames.key(entry.name());
 		byKey.computeIfAbsent(key, ignored -> new LinkedHashSet<>()).add(entry);
 		if (entry.name().endsWith("UM")) {
@@ -133,7 +150,7 @@ final class ProtocolCatalog {
 			for (int end = start; end < Math.min(tokens.size(), start + 10); end++) {
 				int from = tokens.get(start)[0], to = tokens.get(end)[1];
 				String phrase = normalized.substring(from, to);
-				var entries = byKey.get(ProtocolNames.key(phrase));
+				var entries = byKey.get(cachedKey(phrase));
 				if (entries != null) found.add(new Match(from, to, phrase, entries, false));
 			}
 		}
@@ -149,19 +166,42 @@ final class ProtocolCatalog {
 			if (result.stream().anyMatch(m -> token[0] < m.end() && token[1] > m.start())) continue;
 			String phrase = normalized.substring(token[0], token[1]);
 			if (!phrase.endsWith("UM") || phrase.length() < 10) continue;
-			String key = ProtocolNames.key(phrase);
-			var approximate = new LinkedHashSet<Entry>();
-			byKey.forEach((target, entries) -> {
-				if ((Math.abs(target.length() - key.length()) <= 1 && oneEditApart(key, target))
-						|| entries.stream().anyMatch(e -> nearAlias(phrase, e.name()))) {
-					approximate.addAll(entries);
+			var approximate = typoCache.get(phrase);
+			if (approximate == null) {
+				approximate = approximate(phrase);
+				if (phrase.length() <= 256 && approximate.size() <= 64) {
+					if (typoCache.size() >= MAX_TYPO_CACHE) typoCache.remove(typoCache.keySet().iterator().next());
+					typoCache.put(phrase, approximate);
 				}
-			});
+			}
 			if (approximate.stream().map(e -> ProtocolNames.key(e.name())).distinct().count() == 1) {
 				result.add(new Match(token[0], token[1], phrase, approximate, true));
 			}
 		}
 		return result;
+	}
+
+	private String cachedKey(String phrase) {
+		if (phrase.length() > 256) return ProtocolNames.key(phrase);
+		String key = keyCache.get(phrase);
+		if (key == null) {
+			key = ProtocolNames.key(phrase);
+			if (keyCache.size() >= MAX_KEY_CACHE) keyCache.remove(keyCache.keySet().iterator().next());
+			keyCache.put(phrase, key);
+		}
+		return key;
+	}
+
+	private Set<Entry> approximate(String phrase) {
+		String key = cachedKey(phrase);
+		var approximate = new LinkedHashSet<Entry>();
+		byKey.forEach((target, entries) -> {
+			if ((Math.abs(target.length() - key.length()) <= 1 && oneEditApart(key, target))
+					|| entries.stream().anyMatch(e -> nearAlias(phrase, e.name()))) {
+				approximate.addAll(entries);
+			}
+		});
+		return approximate;
 	}
 
 	private static boolean oneEditApart(String first, String second) {
@@ -177,7 +217,7 @@ final class ProtocolCatalog {
 	}
 
 	private static boolean twoMissingLetters(String first, String second) {
-		if (!second.matches("[A-Z]{10,}") || Math.abs(first.length() - second.length()) != 2
+		if (!SIMPLE_NAME.matcher(second).matches() || Math.abs(first.length() - second.length()) != 2
 				|| 1 - 2.0 / (first.length() + second.length()) < .92) return false;
 		String shorter = first.length() < second.length() ? first : second;
 		String longer = first.length() < second.length() ? second : first;
@@ -189,9 +229,9 @@ final class ProtocolCatalog {
 		return a == shorter.length();
 	}
 
-	private static boolean nearAlias(String phrase, String name) {
-		String bare = name.replaceAll("\\b(?:SODIUM|NATRICUM)\\b", "").trim();
-		return bare.matches("[A-Z]{10,}") && (oneEditApart(phrase, bare) || twoMissingLetters(phrase, bare));
+	private boolean nearAlias(String phrase, String name) {
+		String bare = bareAliases.get(name);
+		return SIMPLE_NAME.matcher(bare).matches() && (oneEditApart(phrase, bare) || twoMissingLetters(phrase, bare));
 	}
 
 	Set<Entry> entriesForAtc(String atc) {
@@ -233,8 +273,7 @@ final class ProtocolCatalog {
 		return !diseaseSpecified || !entry.list().equals("C1") || diseaseMatches;
 	}
 
-	private static boolean validOn(XMLStreamReader reader, LocalDate date) {
-		String start = attr(reader, "validFrom"), end = attr(reader, "validTo");
+	private static boolean validOn(String start, String end, LocalDate date) {
 		try {
 			return (start.isEmpty() || !LocalDate.parse(start.substring(0, Math.min(10, start.length()))).isAfter(date))
 					&& (end.isEmpty() || !LocalDate.parse(end.substring(0, Math.min(10, end.length()))).isBefore(date));

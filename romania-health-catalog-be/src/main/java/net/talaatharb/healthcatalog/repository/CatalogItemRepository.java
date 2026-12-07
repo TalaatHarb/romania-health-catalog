@@ -1,6 +1,7 @@
 package net.talaatharb.healthcatalog.repository;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 import org.springframework.data.domain.Page;
@@ -20,6 +21,11 @@ public interface CatalogItemRepository extends JpaRepository<CatalogItemEntity, 
 		CatalogItemType getType();
 
 		long getCount();
+	}
+
+	interface ProtocolItem {
+		UUID getId();
+		Map<String, Object> getDetails();
 	}
 
 	/**
@@ -55,5 +61,13 @@ public interface CatalogItemRepository extends JpaRepository<CatalogItemEntity, 
 
 	List<CatalogItemEntity> findByVersionIdAndType(UUID versionId, CatalogItemType type);
 
-	Slice<CatalogItemEntity> findByVersionIdAndType(UUID versionId, CatalogItemType type, Pageable pageable);
+	@Query("select i.id as id, i.details as details from CatalogItemEntity i "
+			+ "where i.version.id = :versionId and i.type = :type order by i.id")
+	Slice<ProtocolItem> firstProtocolItems(@Param("versionId") UUID versionId,
+			@Param("type") CatalogItemType type, Pageable pageable);
+
+	@Query("select i.id as id, i.details as details from CatalogItemEntity i "
+			+ "where i.version.id = :versionId and i.type = :type and i.id > :after order by i.id")
+	Slice<ProtocolItem> nextProtocolItems(@Param("versionId") UUID versionId,
+			@Param("type") CatalogItemType type, @Param("after") UUID after, Pageable pageable);
 }

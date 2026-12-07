@@ -1,6 +1,6 @@
 import { Version } from "@/models/Version";
 import { environment } from "@/environment/environment";
-import { FormEvent, useEffect, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
 
 interface ImportButtonProps {
     buttonText?: string;
@@ -18,6 +18,7 @@ function formatSize(bytes: number): string {
 
 function ImportButton({ buttonText = '+', fileChangeCallback = () => Promise.resolve({ version: new Date(), id: '1' }), urlUploadCallback, titleText = 'Import file', defaultUploadSecret = environment.defaultUploadSecret }: Readonly<ImportButtonProps>) {
 
+    const dialog = useRef<HTMLDialogElement>(null);
     const [loading, setLoading] = useState(false);
     const [uploadCompleted, setUploadCompleted] = useState(false);
     const [selectedFile, setSelectedFile] = useState<File | undefined>(undefined);
@@ -81,19 +82,19 @@ function ImportButton({ buttonText = '+', fileChangeCallback = () => Promise.res
 
     return (
         <>
-            <button id="import-button" type="button" className="btn btn-success import-button" data-bs-toggle="modal" data-bs-target="#importFileModal">
+            <button id="import-button" type="button" className="btn btn-success import-button" onClick={() => dialog.current?.showModal()}>
                 <span className="me-2" aria-hidden="true">&#8682;</span>{buttonText}
             </button>
 
-            <div className="modal fade" id="importFileModal" aria-labelledby="importFileModalLabel" aria-hidden="true">
-                <div className="modal-dialog modal-dialog-centered">
-                    <div className="modal-content">
-                        <div className="modal-header import-modal-header">
+            <dialog ref={dialog} className="import-dialog shadow" id="importFileModal" aria-labelledby="importFileModalLabel"
+                onCancel={event => { if (loading) event.preventDefault(); }}>
+                <form onSubmit={event => { event.preventDefault(); void handleUpload(); }}>
+                        <div className="modal-header">
                             <div>
                                 <h5 className="modal-title" id="importFileModalLabel">{titleText}</h5>
                                 <div className="small text-muted">Add a monthly catalog (XML or ZIP) as a new version.</div>
                             </div>
-                            <button type="button" className="btn-close" data-bs-dismiss="modal" aria-label="Close" disabled={loading}></button>
+                            <button type="button" className="btn-close" aria-label="Close catalog import" onClick={() => dialog.current?.close()} disabled={loading}></button>
                         </div>
                         <div className="modal-body">
                             {urlUploadCallback && (
@@ -133,7 +134,7 @@ function ImportButton({ buttonText = '+', fileChangeCallback = () => Promise.res
                                 <label htmlFor="upload-secret" className="form-label">Upload secret</label>
                                 <input className="form-control" type="password" id="upload-secret" autoComplete="off" spellCheck={false}
                                     value={uploadSecret} onChange={onSecretChange} disabled={loading} required
-                                    aria-invalid={uploadError ? true : undefined} aria-describedby="upload-secret-help" />
+                                    aria-describedby="upload-secret-help" />
                                 <div id="upload-secret-help" className="form-text">Required by the server to accept uploads.</div>
                             </div>
                             {loading && (
@@ -154,8 +155,8 @@ function ImportButton({ buttonText = '+', fileChangeCallback = () => Promise.res
                             )}
                         </div>
                         <div className="modal-footer">
-                            <button id="dismiss-modal" type="button" className="btn btn-secondary" data-bs-dismiss="modal" disabled={loading}>Close</button>
-                            <button id="upload-button" type="button" className="btn btn-primary" onClick={handleUpload} disabled={(source === 'file' ? !selectedFile : !catalogUrl.trim()) || !uploadSecret || loading}>
+                            <button id="dismiss-modal" type="button" className="btn btn-secondary" onClick={() => dialog.current?.close()} disabled={loading}>Close</button>
+                            <button id="upload-button" type="submit" className="btn btn-primary" disabled={(source === 'file' ? !selectedFile : !catalogUrl.trim()) || !uploadSecret || loading}>
                                 {loading ? (
                                     <>
                                         <span id="loading" className="spinner-border spinner-border-sm me-2" aria-hidden="true"></span>{' '}
@@ -164,9 +165,8 @@ function ImportButton({ buttonText = '+', fileChangeCallback = () => Promise.res
                                 ) : 'Upload'}
                             </button>
                         </div>
-                    </div>
-                </div>
-            </div>
+                    </form>
+                </dialog>
         </>
     );
 }

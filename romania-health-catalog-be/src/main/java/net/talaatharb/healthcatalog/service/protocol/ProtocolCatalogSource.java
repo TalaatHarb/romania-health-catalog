@@ -1,84 +1,74 @@
 package net.talaatharb.healthcatalog.service.protocol;
 
-import java.io.IOException;
-import java.nio.file.Files;
-import java.nio.file.Path;
+import java.time.LocalDate;
 import java.util.Map;
 import java.util.UUID;
 
-import javax.xml.stream.XMLOutputFactory;
-import javax.xml.stream.XMLStreamException;
-import javax.xml.stream.XMLStreamWriter;
-
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
-import jakarta.persistence.EntityManager;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import net.talaatharb.healthcatalog.model.CatalogItemType;
 import net.talaatharb.healthcatalog.repository.CatalogItemRepository;
 import net.talaatharb.healthcatalog.repository.DrugRepository;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ProtocolCatalogSource {
+	private static final int PAGE_SIZE = 500;
 	private final CatalogItemRepository items;
 	private final DrugRepository drugs;
-	private final EntityManager entityManager;
 
 	@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
-	public void write(UUID versionId, Path target) throws IOException {
-		try (var output = Files.newOutputStream(target)) {
-			var writer = XMLOutputFactory.newFactory().createXMLStreamWriter(output, "UTF-8");
-			try {
-				writer.writeStartDocument("UTF-8", "1.0");
-				writer.writeStartElement("Catalogues");
-				writeItems(writer, versionId, CatalogItemType.COPAYMENT_LIST_ACTIVE_SUBSTANCE, "CopaymentListActiveSubst");
-				writeItems(writer, versionId, CatalogItemType.COPAYMENT_LIST_DRUG, "CopaymentListDrug");
-				var page = PageRequest.of(0, 500, Sort.by("id"));
-				while (true) {
-					var slice = drugs.findByVersionId(versionId, page);
-					for (var drug : slice) {
-						writer.writeEmptyElement("Drug");
-						attribute(writer, "activeSubstance", drug.getActiveSubstance());
-						attribute(writer, "atc", drug.getAtc());
-					}
-					entityManager.clear();
-					if (!slice.hasNext()) break;
-					page = page.next();
-				}
-				writer.writeEndElement();
-				writer.writeEndDocument();
-			} finally {
-				writer.close();
-			}
-		} catch (XMLStreamException ex) {
-			throw new IOException("Unable to stage catalog DCI/ATC associations", ex);
-		}
-	}
-
-	private void writeItems(XMLStreamWriter writer, UUID versionId, CatalogItemType type, String tag)
-			throws XMLStreamException {
-		var page = PageRequest.of(0, 500, Sort.by("id"));
+	public ProtocolCatalog read(UUID versionId, LocalDate date) {
+		var catalog = new ProtocolCatalog();
+		readItems(catalog, versionId, CatalogItemType.COPAYMENT_LIST_ACTIVE_SUBSTANCE, date);
+		readItems(catalog, versionId, CatalogItemType.COPAYMENT_LIST_DRUG, date);
+		var page = PageRequest.of(0, PAGE_SIZE);
+		long count = 0;
 		while (true) {
-			var slice = items.findByVersionIdAndType(versionId, type, page);
-			for (var item : slice) {
-				writer.writeEmptyElement(tag);
-				for (Map.Entry<String, Object> entry : item.getDetails().entrySet()) {
-					attribute(writer, type == CatalogItemType.COPAYMENT_LIST_ACTIVE_SUBSTANCE
-							&& entry.getKey().equals("atc") ? "aTC" : entry.getKey(), entry.getValue());
-				}
+			var slice = drugs.findProtocolSubstances(versionId, page);
+			for (var drug : slice) {
+				catalog.accept(true, false, drug.getActiveSubstance(), drug.getAtc(), "", "", "", "", "", date);
 			}
-			entityManager.clear();
+			count += slice.getNumberOfElements();
 			if (!slice.hasNext()) break;
 			page = page.next();
 		}
+		log.info("Loaded {} distinct drug substance/ATC pairs for protocol resolution", count);
+		catalog.validate();
+		return catalog;
 	}
 
-	private static void attribute(XMLStreamWriter writer, String name, Object value) throws XMLStreamException {
-		if (value != null) writer.writeAttribute(name, value.toString());
+	private void readItems(ProtocolCatalog catalog, UUID versionId, CatalogItemType type, LocalDate date) {
+		var page = PageRequest.of(0, PAGE_SIZE);
+		UUID after = null;
+		long count = 0;
+		boolean pack = type == CatalogItemType.COPAYMENT_LIST_DRUG;
+		while (true) {
+			var slice = after == null ? items.firstProtocolItems(versionId, type, page)
+					: items.nextProtocolItems(versionId, type, after, page);
+			for (var item : slice) {
+				Map<String, Object> values = item.getDetails();
+				catalog.accept(false, pack, value(values, pack ? "hgDci" : "activeSubstance"),
+						value(values, pack ? "hgAtc" : "atc"), value(values, "copaymentListType"),
+						value(values, pack ? "diseaseCode" : "diseasecategory"), value(values, "nhpCode"),
+						value(values, "validFrom"), value(values, "validTo"), date);
+			}
+			count += slice.getNumberOfElements();
+			if (count % 10_000 == 0) log.info("Read {} {} entries for protocol resolution", count, type);
+			if (!slice.hasNext()) break;
+			after = slice.getContent().getLast().getId();
+		}
+		log.info("Read {} {} entries for protocol resolution", count, type);
+	}
+
+	private static String value(Map<String, Object> values, String key) {
+		Object value = values.get(key);
+		return value == null ? "" : value.toString();
 	}
 }

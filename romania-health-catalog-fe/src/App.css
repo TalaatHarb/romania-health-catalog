@@ -15,6 +15,18 @@ body {
 	background-color: #f4f6f9;
 }
 
+.data-sources {
+	color: #343a40;
+}
+
+.data-sources a {
+	color: #084298;
+}
+
+.data-sources a:hover {
+	color: #052c65;
+}
+
 .container {
 	max-width: 1200px;
 }
@@ -108,10 +120,7 @@ header .btn-success {
 .import-button {
 	font-weight: 500;
 	white-space: nowrap;
-}
-
-.import-modal-header {
-	border-bottom: 3px solid #1565c0;
+	min-height: 48px;
 }
 
 .import-dropzone {
@@ -124,7 +133,7 @@ header .btn-success {
 .import-dropzone:hover {
 	border-color: #1565c0;
 }
-dialog.protocol-dialog {
+dialog.import-dialog {
   width: min(42rem, calc(100% - 2rem));
   max-height: 90dvh;
   border: 0;
@@ -132,17 +141,17 @@ dialog.protocol-dialog {
   padding: 0;
 }
 
-dialog.protocol-dialog::backdrop {
+dialog.import-dialog::backdrop {
   background: rgb(0 0 0 / 50%);
 }
 
-dialog.protocol-dialog .modal-header,
-dialog.protocol-dialog .modal-body,
-dialog.protocol-dialog .modal-footer {
+dialog.import-dialog .modal-header,
+dialog.import-dialog .modal-body,
+dialog.import-dialog .modal-footer {
   padding: 1rem;
 }
 
-dialog.protocol-dialog .modal-header {
+dialog.import-dialog .modal-header {
   position: sticky;
   top: 0;
   z-index: 1;
@@ -150,21 +159,21 @@ dialog.protocol-dialog .modal-header {
   border-bottom: 1px solid var(--bs-border-color);
 }
 
-dialog.protocol-dialog .modal-header .btn-close {
+dialog.import-dialog .modal-header .btn-close {
   margin: 0 0 0 auto;
   min-width: 48px;
   min-height: 48px;
   box-sizing: border-box;
 }
 
-dialog.protocol-dialog .modal-footer {
+dialog.import-dialog .modal-footer {
   gap: 0.5rem;
   border-top: 1px solid var(--bs-border-color);
 }
 
 .protocol-import-trigger,
-dialog.protocol-dialog .form-control,
-dialog.protocol-dialog .form-select,
-dialog.protocol-dialog .btn {
+dialog.import-dialog .form-control,
+dialog.import-dialog .form-select,
+dialog.import-dialog .btn {
   min-height: 48px;
 }

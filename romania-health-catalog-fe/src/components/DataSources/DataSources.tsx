@@ -14,7 +14,7 @@ function DataSources({ revision }: Readonly<{ revision: number }>) {
             .catch(e => { if (!cancelled) setError(`Could not load protocol sources: ${e instanceof Error ? e.message : String(e)}`); });
         return () => { cancelled = true; };
     }, [revision]);
-    return <footer className="container mb-4 small text-muted">
+    return <footer className="container mb-4 small data-sources">
         <h2 className="h6">Official data sources</h2>
         <p>
             <a href="https://www.casmb.ro/casmb_nomenclatoare_siui.php" target="_blank" rel="noopener noreferrer">Health catalog nomenclatures (CASMB / SIUI)</a>
