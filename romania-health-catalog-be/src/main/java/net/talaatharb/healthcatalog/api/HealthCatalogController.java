@@ -60,6 +60,11 @@ public class HealthCatalogController implements HealthCatalogApi{
 	}
 
 	@Override
+	public Page<DrugDto> searchForDrugs(String searchTerm, Pageable pageable) {
+		return healthCatalogFacade.search(searchTerm, pageable);
+	}
+
+	@Override
 	public DrugDto getDrug(UUID drugId) {
 		return healthCatalogFacade.getDrug(drugId);
 	}

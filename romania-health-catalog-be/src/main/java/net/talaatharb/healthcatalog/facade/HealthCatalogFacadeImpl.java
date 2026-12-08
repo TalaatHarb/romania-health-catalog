@@ -76,6 +76,11 @@ public class HealthCatalogFacadeImpl implements HealthCatalogFacade {
 	}
 
 	@Override
+	public Page<DrugDto> search(String searchTerm, Pageable pageable) {
+		return drugMapper.fromEntityToDto(healthCatalogVersionService.searchDrugs(searchTerm, pageable));
+	}
+
+	@Override
 	public DrugDto getDrug(UUID drugId) {
 		return drugMapper.fromEntityToDto(healthCatalogVersionService.getDrug(drugId));
 	}

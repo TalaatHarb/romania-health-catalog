@@ -19,6 +19,8 @@ public interface HealthCatalogFacade {
 
 	Page<DrugDto> search(UUID versionId, String searchTerm, Pageable pageable);
 
+	Page<DrugDto> search(String searchTerm, Pageable pageable);
+
 	DrugDto getDrug(UUID drugId);
 
 	/**

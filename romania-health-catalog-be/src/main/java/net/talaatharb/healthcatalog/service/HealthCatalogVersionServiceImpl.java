@@ -61,6 +61,13 @@ public class HealthCatalogVersionServiceImpl implements HealthCatalogVersionServ
 	}
 
 	@Override
+	public Page<DrugEntity> searchDrugs(String searchTerm, Pageable pageable) {
+		var version = healthCatalogVersionRepository.findFirstByOrderByIssueDateDesc()
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "No catalog versions available"));
+		return searchDrugs(version.getId(), searchTerm, pageable);
+	}
+
+	@Override
 	public long countDrugs(UUID versionId) {
 		return drugRepository.countByVersionIdAndValidToIsNull(versionId);
 	}

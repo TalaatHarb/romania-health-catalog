@@ -9,6 +9,8 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.ByteArrayOutputStream;
 import java.nio.charset.StandardCharsets;
+import java.time.Instant;
+import java.util.Date;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
 import java.util.UUID;
@@ -16,16 +18,90 @@ import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
+import org.springframework.transaction.annotation.Transactional;
 
 import net.talaatharb.healthcatalog.config.UploadSecretVerifier;
 import net.talaatharb.healthcatalog.constants.ApiConstants;
+import net.talaatharb.healthcatalog.model.DrugEntity;
+import net.talaatharb.healthcatalog.model.HealthCatalogVersionEntity;
+import net.talaatharb.healthcatalog.repository.DrugRepository;
+import net.talaatharb.healthcatalog.repository.HealthCatalogVersionRepository;
 import net.talaatharb.healthcatalog.utils.FileUtils;
 
 class HealthCatalogApiIT extends AbstractAPIIT{
+
+	@Autowired
+	private HealthCatalogVersionRepository versions;
+
+	@Autowired
+	private DrugRepository drugs;
+
+	@Test
+	@Transactional
+	void testSearchForDrugs_UsesNewestIssueDateAndPreservesSearchPagingAndSorting() throws Exception {
+		var latest = saveVersion("2099-02-01T00:00:00Z");
+		var older = saveVersion("2099-01-01T00:00:00Z");
+		saveDrug(older, "Vero old", false);
+		saveDrug(latest, "Vero A", false);
+		var expected = saveDrug(latest, "Vero B", false);
+		saveDrug(latest, "Vero C", false);
+		saveDrug(latest, "Vero expired", true);
+		saveDrug(latest, "Other", false);
+
+		mvc.perform(get(ApiConstants.API_V1 + "/drugs").param("searchTerm", "VeRo")
+				.param("page", "1").param("size", "1").param("sort", "name,desc"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.content.length()").value(1))
+				.andExpect(jsonPath("$.content[0].id").value(expected.getId().toString()))
+				.andExpect(jsonPath("$.totalElements").value(3))
+				.andExpect(jsonPath("$.number").value(1))
+				.andExpect(jsonPath("$.size").value(1));
+
+		String versionResponse = mvc.perform(get(ApiConstants.API_V1 + "/versions/" + latest.getId() + "/drugs")
+				.param("searchTerm", "vero").param("page", "0").param("size", "7")
+				.param("sort", "updateDate,desc"))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		mvc.perform(get(ApiConstants.API_V1 + "/drugs").param("searchTerm", "vero")
+				.param("page", "0").param("size", "7").param("sort", "updateDate,desc"))
+				.andExpect(status().isOk()).andExpect(MockMvcResultMatchers.content().json(versionResponse));
+	}
+
+	@Test
+	@Transactional
+	void testSearchForDrugs_DoesNotFallBackToOlderVersion() throws Exception {
+		var older = saveVersion("2099-01-01T00:00:00Z");
+		saveDrug(older, "Vero old", false);
+		saveVersion("2099-02-01T00:00:00Z");
+
+		mvc.perform(get(ApiConstants.API_V1 + "/drugs").param("searchTerm", "vero"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.content").isEmpty())
+				.andExpect(jsonPath("$.totalElements").value(0));
+	}
+
+	private HealthCatalogVersionEntity saveVersion(String issueDate) {
+		var version = new HealthCatalogVersionEntity();
+		version.setId(UUID.randomUUID());
+		version.setIssueDate(Instant.parse(issueDate));
+		return versions.save(version);
+	}
+
+	private DrugEntity saveDrug(HealthCatalogVersionEntity version, String name, boolean expired) {
+		var drug = new DrugEntity();
+		drug.setId(UUID.randomUUID());
+		drug.setVersion(version);
+		drug.setName(name);
+		drug.setCode(name);
+		if (expired) {
+			drug.setValidTo(Date.from(Instant.parse("2099-01-01T00:00:00Z")));
+		}
+		return drugs.save(drug);
+	}
 
 	@Test
 	void testCallVersionsAPI() throws Exception {

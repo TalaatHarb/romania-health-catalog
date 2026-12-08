@@ -50,6 +50,10 @@ public interface HealthCatalogApi {
 	@GetMapping(path = "/versions/{versionId}/drugs", produces = MediaType.APPLICATION_JSON_VALUE)
 	@ResponseStatus(HttpStatus.OK)
 	Page<DrugDto> searchForDrugs(@PathVariable UUID versionId, @RequestParam String searchTerm, Pageable pageable);
+
+	@GetMapping(path = "/drugs", produces = MediaType.APPLICATION_JSON_VALUE)
+	@ResponseStatus(HttpStatus.OK)
+	Page<DrugDto> searchForDrugs(@RequestParam String searchTerm, Pageable pageable);
 	
 	@GetMapping(path = "/drugs/{drugId}", produces = MediaType.APPLICATION_JSON_VALUE)
 	@ResponseStatus(HttpStatus.OK)

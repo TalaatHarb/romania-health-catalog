@@ -19,6 +19,8 @@ public interface HealthCatalogVersionService {
 
 	Page<DrugEntity> searchDrugs(UUID versionId, String searchTerm, Pageable pageable);
 
+	Page<DrugEntity> searchDrugs(String searchTerm, Pageable pageable);
+
 	DrugEntity getDrug(UUID drugId);
 
 	long countDrugs(UUID versionId);
