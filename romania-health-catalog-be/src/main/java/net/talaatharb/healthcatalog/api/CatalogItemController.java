@@ -31,6 +31,11 @@ public class CatalogItemController implements CatalogItemApi {
 	}
 
 	@Override
+	public Page<CatalogItemDto> searchForItems(CatalogItemType type, String searchTerm, Pageable pageable) {
+		return catalogItemFacade.search(type, searchTerm, pageable);
+	}
+
+	@Override
 	public CatalogItemDto getItem(UUID itemId) {
 		return catalogItemFacade.getItem(itemId);
 	}

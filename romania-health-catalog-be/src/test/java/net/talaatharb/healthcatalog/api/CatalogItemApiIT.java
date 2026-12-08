@@ -8,24 +8,38 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import java.io.InputStream;
+import java.time.Instant;
 import java.util.UUID;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.test.web.servlet.result.MockMvcResultMatchers;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.fasterxml.jackson.databind.JsonNode;
 
 import net.talaatharb.healthcatalog.config.UploadSecretVerifier;
 import net.talaatharb.healthcatalog.constants.ApiConstants;
+import net.talaatharb.healthcatalog.model.CatalogItemEntity;
 import net.talaatharb.healthcatalog.model.CatalogItemType;
+import net.talaatharb.healthcatalog.model.HealthCatalogVersionEntity;
+import net.talaatharb.healthcatalog.repository.CatalogItemRepository;
+import net.talaatharb.healthcatalog.repository.HealthCatalogVersionRepository;
 
 class CatalogItemApiIT extends AbstractAPIIT {
 
 	private String versionId;
+
+	@Autowired
+	private CatalogItemRepository items;
+
+	@Autowired
+	private HealthCatalogVersionRepository versions;
 
 	@BeforeEach
 	void uploadSample() throws Exception {
@@ -64,7 +78,7 @@ class CatalogItemApiIT extends AbstractAPIIT {
 	@CsvSource({ "CITY,Rupea", "STREET,Posada", "DISTRICT,ARAD", "PHYSICIAN,COSTEA", "SPECIALITY,ORTODONTIE",
 			"INSURANCE_HOUSE,Vrancea", "ICD10,Hipoparatiroidia", "COUNTRY,GEORGIA", "HOLIDAY,Craciun" })
 	void testSearchForItems_FindsMatchingItems(String type, String searchTerm) throws Exception {
-		mvc.perform(get(ApiConstants.VERSIONS_API_V1 + "/" + versionId + ApiConstants.ITEMS)
+		String versionResponse = mvc.perform(get(ApiConstants.VERSIONS_API_V1 + "/" + versionId + ApiConstants.ITEMS)
 				.param("type", type)
 				.param("searchTerm", searchTerm.toLowerCase())
 				.param("page", "0")
@@ -75,7 +89,66 @@ class CatalogItemApiIT extends AbstractAPIIT {
 			.andExpect(jsonPath("$.content[0].type").value(type))
 			.andExpect(jsonPath("$.content[0].label").exists())
 			.andExpect(jsonPath("$.content[0].name", containsStringIgnoringCase(searchTerm)))
-			.andExpect(jsonPath("$.content[0].details").isMap());
+			.andExpect(jsonPath("$.content[0].details").isMap())
+			.andReturn().getResponse().getContentAsString();
+		mvc.perform(get(ApiConstants.API_V1 + ApiConstants.ITEMS)
+				.param("type", type).param("searchTerm", searchTerm.toLowerCase())
+				.param("page", "0").param("size", "10"))
+			.andExpect(status().isOk())
+			.andExpect(MockMvcResultMatchers.content().json(versionResponse));
+	}
+
+	@Test
+	@Transactional
+	void testSearchForItems_UsesNewestVersionAndPreservesPagingAndSorting() throws Exception {
+		var latest = saveVersion("2099-02-01T00:00:00Z");
+		var older = saveVersion("2099-01-01T00:00:00Z");
+		saveItem(older, CatalogItemType.CITY, "Vero old");
+		saveItem(latest, CatalogItemType.CITY, "Vero A");
+		var expected = saveItem(latest, CatalogItemType.CITY, "Vero B");
+		saveItem(latest, CatalogItemType.CITY, "Vero C");
+		saveItem(latest, CatalogItemType.STREET, "Vero street");
+
+		mvc.perform(get(ApiConstants.API_V1 + ApiConstants.ITEMS).param("type", "CITY")
+				.param("searchTerm", "VeRo").param("page", "1").param("size", "1")
+				.param("sort", "name,desc"))
+			.andExpect(status().isOk())
+			.andExpect(jsonPath("$.totalElements").value(3))
+			.andExpect(jsonPath("$.content.length()").value(1))
+			.andExpect(jsonPath("$.content[0].id").value(expected.getId().toString()))
+			.andExpect(jsonPath("$.number").value(1))
+			.andExpect(jsonPath("$.size").value(1));
+
+		mvc.perform(get(ApiConstants.API_V1 + ApiConstants.ITEMS).param("type", "CITY"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(3));
+		mvc.perform(get(ApiConstants.API_V1 + ApiConstants.ITEMS).param("type", "CITY").param("searchTerm", "old"))
+			.andExpect(status().isOk()).andExpect(jsonPath("$.totalElements").value(0));
+	}
+
+	@Test
+	void testSearchLatestItems_InvalidTypesAreBadRequests() throws Exception {
+		mvc.perform(get(ApiConstants.API_V1 + ApiConstants.ITEMS).param("type", "DRUG"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(get(ApiConstants.API_V1 + ApiConstants.ITEMS).param("type", "UNKNOWN"))
+			.andExpect(status().isBadRequest());
+		mvc.perform(get(ApiConstants.API_V1 + ApiConstants.ITEMS))
+			.andExpect(status().isBadRequest());
+	}
+
+	private HealthCatalogVersionEntity saveVersion(String issueDate) {
+		var version = new HealthCatalogVersionEntity();
+		version.setId(UUID.randomUUID());
+		version.setIssueDate(Instant.parse(issueDate));
+		return versions.save(version);
+	}
+
+	private CatalogItemEntity saveItem(HealthCatalogVersionEntity version, CatalogItemType type, String name) {
+		var item = new CatalogItemEntity();
+		item.setVersion(version);
+		item.setType(type);
+		item.setName(name);
+		item.setCode(name);
+		return items.save(item);
 	}
 
 	@Test

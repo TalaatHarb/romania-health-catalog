@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
@@ -17,6 +18,8 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 
 import net.talaatharb.healthcatalog.dto.CatalogItemTypeDto;
 import net.talaatharb.healthcatalog.mapper.CatalogItemMapper;
@@ -70,5 +73,24 @@ class CatalogItemFacadeImplTest {
 		UUID versionId = UUID.randomUUID();
 		assertThrows(IllegalArgumentException.class,
 				() -> catalogItemFacade.search(versionId, CatalogItemType.DRUG, "x", pageable));
+	}
+
+	@Test
+	void testSearchLatest_WithoutVersionsPropagatesNotFound() {
+		when(healthCatalogVersionService.getLatestVersionId())
+				.thenThrow(new ResponseStatusException(HttpStatus.NOT_FOUND, "No catalog versions available"));
+
+		var exception = assertThrows(ResponseStatusException.class,
+				() -> catalogItemFacade.search(CatalogItemType.CITY, "", PageRequest.of(0, 5)));
+
+		assertEquals(HttpStatus.NOT_FOUND, exception.getStatusCode());
+		verifyNoInteractions(catalogItemService, catalogItemMapper);
+	}
+
+	@Test
+	void testSearchLatest_WithDrugTypeDoesNotResolveVersion() {
+		assertThrows(IllegalArgumentException.class,
+				() -> catalogItemFacade.search(CatalogItemType.DRUG, "", PageRequest.of(0, 5)));
+		verifyNoInteractions(healthCatalogVersionService, catalogItemService, catalogItemMapper);
 	}
 }

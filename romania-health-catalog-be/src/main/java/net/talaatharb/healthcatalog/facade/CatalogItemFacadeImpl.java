@@ -37,10 +37,20 @@ public class CatalogItemFacadeImpl implements CatalogItemFacade {
 
 	@Override
 	public Page<CatalogItemDto> search(UUID versionId, CatalogItemType type, String searchTerm, Pageable pageable) {
+		validateSearchType(type);
+		return catalogItemMapper.fromEntityToDto(catalogItemService.searchItems(versionId, type, searchTerm, pageable));
+	}
+
+	@Override
+	public Page<CatalogItemDto> search(CatalogItemType type, String searchTerm, Pageable pageable) {
+		validateSearchType(type);
+		return search(healthCatalogVersionService.getLatestVersionId(), type, searchTerm, pageable);
+	}
+
+	private void validateSearchType(CatalogItemType type) {
 		if (type == null || !type.isGeneric()) {
 			throw new IllegalArgumentException("Type " + type + " can't be searched as a generic item, use its dedicated API");
 		}
-		return catalogItemMapper.fromEntityToDto(catalogItemService.searchItems(versionId, type, searchTerm, pageable));
 	}
 
 	@Override

@@ -21,5 +21,7 @@ public interface CatalogItemFacade {
 
 	Page<CatalogItemDto> search(UUID versionId, CatalogItemType type, String searchTerm, Pageable pageable);
 
+	Page<CatalogItemDto> search(CatalogItemType type, String searchTerm, Pageable pageable);
+
 	CatalogItemDto getItem(UUID itemId);
 }

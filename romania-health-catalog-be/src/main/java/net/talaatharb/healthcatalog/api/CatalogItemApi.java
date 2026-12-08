@@ -30,6 +30,11 @@ public interface CatalogItemApi {
 	Page<CatalogItemDto> searchForItems(@PathVariable UUID versionId, @RequestParam CatalogItemType type,
 			@RequestParam(defaultValue = "") String searchTerm, Pageable pageable);
 
+	@GetMapping(path = ApiConstants.ITEMS, produces = MediaType.APPLICATION_JSON_VALUE)
+	@ResponseStatus(HttpStatus.OK)
+	Page<CatalogItemDto> searchForItems(@RequestParam CatalogItemType type,
+			@RequestParam(defaultValue = "") String searchTerm, Pageable pageable);
+
 	@GetMapping(path = ApiConstants.ITEMS + "/{itemId}", produces = MediaType.APPLICATION_JSON_VALUE)
 	@ResponseStatus(HttpStatus.OK)
 	CatalogItemDto getItem(@PathVariable UUID itemId);

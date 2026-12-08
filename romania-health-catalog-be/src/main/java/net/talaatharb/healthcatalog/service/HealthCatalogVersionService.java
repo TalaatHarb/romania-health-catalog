@@ -13,6 +13,8 @@ public interface HealthCatalogVersionService {
 
 	List<HealthCatalogVersionEntity> getAllAvailableVersions();
 
+	UUID getLatestVersionId();
+
 	void saveDrugs(List<DrugEntity> drugs, HealthCatalogVersionEntity version);
 
 	HealthCatalogVersionEntity saveVersion(HealthCatalogVersionEntity newVersion);

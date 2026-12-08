@@ -100,11 +100,15 @@ selecting one shows all of its properties.
 | GET | `/protocol-imports/{id}/result` | Download the successful extraction JSON, including review candidates and issues; requires the `uploadSecret` header |
 | GET | `/protocols/sources` | Current global protocol dataset metadata and source PDF URLs, or `installed: false` |
 | GET | `/versions/{versionId}/drugs?searchTerm=&page=&size=&sort=` | Search active drugs by name or code |
+| GET | `/drugs?searchTerm=&page=&size=&sort=` | Search active drugs in the latest version |
 | GET | `/drugs/{drugId}` | Drug details |
 | GET | `/drugs/{drugId}/details` | Additional restrictions, pricing, insurance/copayment lists and therapeutic protocols |
 | GET | `/versions/{versionId}/item-types` | Searchable object types with their counts for a version |
 | GET | `/versions/{versionId}/items?type=CITY&searchTerm=&page=&size=&sort=` | Search objects of a type by name or code |
+| GET | `/items?type=CITY&searchTerm=&page=&size=&sort=` | Search objects of a type in the latest version |
 | GET | `/items/{itemId}` | Object details |
+
+The latest-version search endpoints select the version with the newest issue date and return `404` if no version is available. Use `/drugs` rather than `/items` for the `DRUG` type.
 
 OpenAPI docs: `http://localhost:8080/backend/swagger-ui/index.html`.
 
